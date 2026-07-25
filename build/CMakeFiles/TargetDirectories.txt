@@ -1,3 +1,0 @@
-D:/TitanDB-X/build/CMakeFiles/TitanDBX.dir
-D:/TitanDB-X/build/CMakeFiles/edit_cache.dir
-D:/TitanDB-X/build/CMakeFiles/rebuild_cache.dir
