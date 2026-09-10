@@ -11,14 +11,22 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(TITANDBX_BUILD_TESTS "Build TitanDB X unit tests" ON)
+
+if(TITANDBX_BUILD_TESTS)
+    enable_testing()
+endif()
+
+add_subdirectory(libs)
+
 add_executable(
     TitanDBX
     engine/src/main.cpp
-    libs/TitanCore/src/version.cpp
 )
 
-target_include_directories(
+target_link_libraries(
     TitanDBX
     PRIVATE
-        libs/TitanCore/include
+        titancore
+        titanstorage
 )

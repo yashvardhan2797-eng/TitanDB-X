@@ -1,0 +1,405 @@
+# TitanDB X Error System Design
+
+## 1. Purpose
+
+The TitanDB X error system provides structured, diagnosable, and reusable error information across the entire database engine.
+
+The system must clearly communicate:
+
+* What happened
+* Which subsystem reported the error
+* How severe the error is
+* Where the error originated
+* When the error occurred
+* What operation was being performed
+* Additional contextual information when available
+
+The error system must be suitable for storage, SQL, transactions, networking, AI, blockchain, and other future TitanDB X subsystems.
+
+---
+
+## 2. Design Goals
+
+The error system must provide:
+
+1. Strongly typed error information.
+2. Human-readable diagnostic messages.
+3. Machine-readable error codes.
+4. Error categories.
+5. Severity levels.
+6. Source location information.
+7. Timestamp information.
+8. Optional contextual metadata.
+9. Efficient operation in normal database execution paths.
+10. Compatibility with `Result<T>`.
+11. Extensibility without requiring major API redesign.
+12. Cross-platform behavior.
+
+---
+
+## 3. Error Structure
+
+A TitanDB X error conceptually contains:
+
+* Error code
+* Message
+* Category
+* Severity
+* Source file
+* Function
+* Line number
+* Timestamp
+* Context
+
+Example:
+
+```
+Code       : DB1004
+Category   : Storage
+Severity   : Error
+Message    : Page 25 not found
+File       : disk_manager.cpp
+Function   : readPage()
+Line       : 184
+Timestamp  : 2026-08-15 13:57:42
+```
+
+---
+
+## 4. Error Codes
+
+Error codes use subsystem-specific prefixes.
+
+Initial code families:
+
+* DBxxxx   - General database errors
+* IOxxxx   - File and I/O errors
+* SQLxxxx  - SQL parsing and execution errors
+* MEMxxxx  - Memory-related errors
+* TXxxxx   - Transaction errors
+* NETxxxx  - Networking errors
+* AIxxxx   - AI subsystem errors
+* BCxxxx   - Blockchain subsystem errors
+* SYSxxxx  - Operating-system and system errors
+
+The exact numeric ranges will be standardized when the corresponding subsystems are implemented.
+
+---
+
+## 5. Error Categories
+
+Initial categories:
+
+* Database
+* Storage
+* Memory
+* SQL
+* Transaction
+* Network
+* AI
+* Blockchain
+* System
+
+Categories provide high-level classification independent of the specific error code.
+
+---
+
+## 6. Severity
+
+TitanDB X will initially support:
+
+* Info
+* Warning
+* Error
+* Critical
+* Fatal
+
+Severity describes the impact of the condition.
+
+### Info
+
+Normal informational event.
+
+### Warning
+
+An abnormal condition that does not prevent continued operation.
+
+### Error
+
+An operation failed, but the system may continue operating.
+
+### Critical
+
+A serious condition affecting an important subsystem.
+
+### Fatal
+
+The system cannot safely continue and must terminate or enter a controlled shutdown state.
+
+---
+
+## 7. Source Location
+
+Errors should capture their origin whenever practical.
+
+Source information consists of:
+
+* File
+* Function
+* Line
+
+Example:
+
+```
+File       : buffer_manager.cpp
+Function   : fetchPage()
+Line       : 247
+```
+
+C++ source-location facilities should be preferred over manually entering these values.
+
+---
+
+## 8. Timestamp
+
+Errors may contain a timestamp representing when the error object was created.
+
+The timestamp should use a standardized representation and should not depend on the local display format.
+
+Human-readable formatting belongs to the presentation layer.
+
+---
+
+## 9. Context
+
+Errors may contain additional structured context.
+
+Examples:
+
+```
+database = "users.tdb"
+page_id = 25
+table = "customers"
+transaction_id = "..."
+operation = "read_page"
+```
+
+Context must be optional.
+
+The core error object must remain useful without requiring arbitrary metadata.
+
+---
+
+## 10. Error Ownership
+
+An error must own its diagnostic information.
+
+The error must remain valid after the operation that produced it has returned.
+
+The implementation must avoid storing references or pointers to temporary strings or objects.
+
+---
+
+## 11. Result<T> Integration
+
+Expected runtime failures will normally be propagated through `Result<T>`.
+
+Example:
+
+```
+Result<Page> result = diskManager.readPage(25);
+
+if (result)
+{
+    auto page = result.value();
+}
+else
+{
+    auto error = result.error();
+}
+```
+
+`Result<T>` represents either:
+
+* A successful value of type `T`
+* An `Error`
+
+---
+
+## 12. Boolean Conversion
+
+`Result<T>` will support boolean-style success checking.
+
+Example:
+
+```
+if (result)
+{
+    // Success
+}
+
+if (!result)
+{
+    // Failure
+}
+```
+
+The API will also provide explicit accessors where appropriate.
+
+---
+
+## 13. Exceptions
+
+TitanDB X will not use exceptions for normal expected runtime failures.
+
+Expected failures such as:
+
+* File not found
+* Page not found
+* Invalid SQL
+* Duplicate key
+* Transaction conflict
+* Invalid database state
+
+should normally be represented using `Result<T>` and `Error`.
+
+Exceptions may still be considered for programmer errors, unrecoverable initialization failures, or exceptional conditions where they provide a clear engineering advantage.
+
+---
+
+## 14. Stack Traces
+
+Stack traces are intentionally excluded from the initial error implementation.
+
+Reason:
+
+Stack-trace collection is platform-dependent and can introduce significant implementation and performance complexity.
+
+A future TitanCore diagnostic subsystem may provide portable stack-trace support.
+
+---
+
+## 15. Performance Requirements
+
+The error system must not introduce unnecessary overhead into successful execution paths.
+
+Error construction may be more expensive than a successful return because errors are exceptional relative to normal execution.
+
+The implementation should avoid dynamic allocations where they provide no practical benefit, but correctness and API clarity take priority during the initial implementation.
+
+Performance will be measured later with benchmarks.
+
+---
+
+## 16. Thread Safety
+
+Errors themselves should be value-oriented and safe to transfer between threads.
+
+The error object should not contain mutable global state.
+
+Thread-safe logging will be handled separately by the TitanCore Logger subsystem.
+
+---
+
+## 17. Future Extensions
+
+The architecture should allow future support for:
+
+* Stack traces
+* Error chaining
+* Nested causes
+* Diagnostic suggestions
+* Recovery recommendations
+* Structured serialization
+* JSON diagnostics
+* Remote error transmission
+* Titan Studio visualization
+
+These features should be added without fundamentally changing the core `Result<T>` model.
+
+---
+
+## 18. Design Principle
+
+TitanDB X errors must never be intentionally vague.
+
+The preferred diagnostic should answer:
+
+1. What happened?
+2. Where did it happen?
+3. Which subsystem reported it?
+4. How severe is it?
+5. What operation was being performed?
+6. What additional context is relevant?
+
+Example:
+
+```
+DB1004
+Storage / Error
+
+Page 25 could not be found.
+
+Operation : readPage
+Database  : users.tdb
+File      : disk_manager.cpp
+Function  : readPage()
+Line      : 184
+```
+
+This information allows developers to diagnose failures without reproducing the problem immediately.
+
+---
+
+## 19. Error Type System
+
+TitanDB X uses strongly typed enumerations for error classification.
+
+### ErrorCategory
+
+`ErrorCategory` identifies the subsystem responsible for the error.
+
+Categories include:
+
+- Database
+- Storage
+- Memory
+- SQL
+- Transaction
+- Network
+- AI
+- Blockchain
+- System
+
+### ErrorSeverity
+
+`ErrorSeverity` identifies the operational severity of the condition.
+
+Levels include:
+
+- Info
+- Warning
+- Error
+- Critical
+- Fatal
+
+### ErrorCode
+
+`ErrorCode` identifies the specific failure condition.
+
+Error codes are strongly typed using `enum class`.
+
+The underlying representation is a 16-bit unsigned integer.
+
+Examples include:
+
+- `DatabaseNotInitialized`
+- `StoragePageNotFound`
+- `StorageReadFailed`
+- `SQLSyntaxError`
+- `TransactionConflict`
+- `NetworkConnectionFailed`
+- `AIServiceUnavailable`
+- `BlockchainVerificationFailed`
+
+The internal enum represents the semantic meaning of an error. Human-readable codes such as `DB1004` will be generated by a separate formatting/mapping layer rather than being stored directly in the enum.
